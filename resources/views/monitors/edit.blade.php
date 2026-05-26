@@ -7,7 +7,7 @@
 
 <div class="row">
     <div class="col-12">
-        <!-- Breadcrumb -->
+        {{-- <!-- Breadcrumb -->
         <nav aria-label="breadcrumb" class="mb-4">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="{{ route('dashboard') }}" class="text-decoration-none"><i class="fas fa-home me-1"></i>Dashboard</a></li>
@@ -15,7 +15,7 @@
                 <li class="breadcrumb-item"><a href="{{ route('monitors.show', $monitor) }}" class="text-decoration-none">{{ $monitor->name }}</a></li>
                 <li class="breadcrumb-item active" aria-current="page">Edit</li>
             </ol>
-        </nav>
+        </nav> --}}
 
         <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
             <div class="card-header bg-white border-bottom-0 pt-4 px-4">
@@ -30,7 +30,7 @@
                         <a href="{{ route('monitors.show', $monitor) }}" class="btn btn-outline-secondary rounded-pill px-4">
                             <i class="fas fa-eye me-2"></i> View Monitor
                         </a>
-                        <a href="{{ route('monitors.index') }}" class="btn btn-light rounded-pill px-4">
+                        <a href="{{ route('monitors.index') }}" class="btn btn-secondary rounded-pill px-4">
                             <i class="fas fa-arrow-left me-2"></i> Back to List
                         </a>
                     </div>
@@ -129,23 +129,27 @@
                                         </div>
 
                                         <div class="mb-3">
-                                            <label for="expected_status" class="form-label fw-semibold">
-                                                Expected Status Code
+                                             <label for="timeout" class="form-label fw-semibold">
+                                                Timeout <span class="text-danger">*</span>
                                             </label>
                                             <div class="input-group">
                                                 <span class="input-group-text bg-white border-end-0">
                                                     <i class="fas fa-code text-muted"></i>
                                                 </span>
                                                 <input type="number" 
-                                                       class="form-control border-start-0 @error('expected_status') is-invalid @enderror" 
-                                                       id="expected_status" 
-                                                       name="expected_status" 
-                                                       value="{{ old('expected_status', $monitor->expected_status ?? 200) }}" 
-                                                       placeholder="200">
+                                                       class="form-control border-start-0 @error('timeout') is-invalid @enderror" 
+                                                       id="timeout" 
+                                                       name="timeout" 
+                                                       value="{{ old('timeout', $monitor->timeout ?? 30) }}" 
+                                                       placeholder="30">
                                             </div>
-                                            @error('expected_status')
+                                            @error('timeout')
                                                 <div class="invalid-feedback d-block">{{ $message }}</div>
                                             @enderror
+                                            
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="timeout">Timeout</label>
                                         </div>
 
                                     @elseif($monitor->type == 'port')

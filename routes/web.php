@@ -59,9 +59,13 @@ Route::prefix('settings')->name('settings.')->group(function () {
     Route::post('/test-notification', [SettingsController::class, 'testNotification'])->name('test-notification');
 });
 
+
+
+Route::post('/prune-heartbeats', [MonitorController::class, 'pruneHeartbeats'])->name('prune.heartbeats');
+
 // ============================================================
 // Notification Channels
 // ============================================================
-Route::resource('notification-channels', NotificationChannelController::class);
-Route::post('/notification-channels/{channel}/test', [NotificationChannelController::class, 'test'])
-    ->name('notification-channels.test');
+// Route::resource('notification-channels', NotificationChannelController::class);
+// Route::post('/notification-channels/{channel}/test', [NotificationChannelController::class, 'test'])
+//     ->name('notification-channels.test');

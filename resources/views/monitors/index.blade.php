@@ -139,7 +139,7 @@
                     @if($monitors->count() > 5)
                         <div class="list-group-item border-0 px-4 py-3 bg-light">
                             <div class="text-center">
-                                <a href="{{ route('monitors.list') }}" class="text-primary text-decoration-none">
+                                <a href="{{ route('monitors.list') }}" class="text-secondary text-decoration-none">
                                     <i class="fas fa-arrow-right me-1"></i> View all {{ $monitors->count() }} monitors
                                 </a>
                             </div>
@@ -188,14 +188,13 @@
                         <h5 class="mb-0 fw-bold">
                             <i class="fas fa-wave-square me-2 text-secondary"></i> Site Uptime &amp; Downtime Chart
                         </h5>
-                        <p class="text-muted small mb-0">Connected scatter plot showing status changes (1 = Up, 0 = Down)</p>
                     </div>
                     <div class="btn-group btn-group-sm" role="group">
                         <button type="button" class="btn btn-outline-success period-btn" data-range="6hours">6H</button>
                         <button type="button" class="btn btn-outline-success period-btn" data-range="12hours">12H</button>
                         <button type="button" class="btn btn-outline-success period-btn" data-range="24hours">24H</button>
                         <button type="button" class="btn btn-outline-success period-btn" data-range="7">7D</button>
-                        <button type="button" class="btn btn-outline-success period-btn active" data-range="30">30D</button>
+                        <button type="button" class="btn btn-success period-btn" data-range="30">30D</button>
                     </div>
                 </div>
             </div>
@@ -315,13 +314,36 @@
         </div>
     </div>
 
-    <!-- Recent Activity Feed -->
-    <div class="card border-0 shadow-sm rounded-4">
+       
+            <!-- Recent Activity Feed -->
+        <div class="card border-0 shadow-sm rounded-4">
         <div class="card-header bg-transparent border-bottom py-4 px-4 d-flex justify-content-between align-items-center">
-            <h5 class="mb-0 fw-bold">
+            <div class="col-md-4 col-4">
+                <h5 class="mb-0 fw-bold">
                 <i class="fas fa-history me-2 text-secondary"></i> Recent Activity
-            </h5>
-            <i class="fas fa-ellipsis-h text-muted"></i>
+                </h5>
+            </div>
+                <!-- Add to settings view -->
+        <form action="{{ route('prune.heartbeats') }}" method="POST" onsubmit="return confirm('This will delete old heartbeat data. Are you sure?')">
+            @csrf
+            <div class="row me-4">
+                <div class="col-md-6 col 6 g-2">
+                    <select name="days_to_keep" class="form-select">
+                        <option value="7">Keep last 7 days</option>
+                        <option value="30" selected>Keep last 30 days</option>
+                        <option value="90">Keep last 90 days</option>
+                        <option value="365">Keep last year</option>
+                    </select>
+                </div>
+                <div class="col-md-6 col-6">
+                    <button type="submit" class=" mt-2 btn btn-secondary">
+                        <i class="fas fa-trash-alt "></i> Prune
+                    </button>
+                </div>
+                    
+            
+            </div>
+        </form>
         </div>
         <div class="card-body p-0">
             <div class="list-group list-group-flush" id="activityFeed">
@@ -387,7 +409,6 @@
 </style>
 @endpush
 
-@push('scripts')
 <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/moment@2.29.4/moment.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-moment@1.0.1/dist/chartjs-adapter-moment.min.js"></script>
@@ -441,6 +462,7 @@ function getTimeUnit(range) {
             return 'hour';
         case '7':
             return 'day';
+        case '30':
         default:
             return 'day';
     }
@@ -454,6 +476,7 @@ function getTimeFormats(range) {
             return { hour: 'h:mm A', minute: 'h:mm A' };
         case '7':
             return { day: 'ddd, MMM D', hour: 'MMM D, h:mm A' };
+        case '30':
         default:
             return { day: 'MMM D', week: 'MMM D' };
     }
@@ -465,6 +488,9 @@ function getXAxisLabel(range) {
         case '12hours':
         case '24hours':
             return 'Time (Local)';
+        case '7':
+            return 'Date';
+        case '30':
         default:
             return 'Date';
     }
@@ -478,6 +504,8 @@ async function fetchChartData() {
     const monitorIds = getSelectedMonitorIds();
     if (monitorIds.length === 0) return null;
 
+    console.log('Fetching chart data for range:', currentRange, 'monitors:', monitorIds);
+
     try {
         const res = await fetch('{{ route("monitors.chart-data-api") }}', {
             method: 'POST',
@@ -488,12 +516,13 @@ async function fetchChartData() {
             },
             body: JSON.stringify({ 
                 range: currentRange, 
-                monitor_ids: monitorIds, 
-                chart_type: 'scatter' 
+                monitor_ids: monitorIds
             })
         });
         if (!res.ok) throw new Error('Network error');
-        return await res.json();
+        const result = await res.json();
+        console.log('Chart data received:', result);
+        return result;
     } catch (err) {
         console.error('fetchChartData:', err);
         return null;
@@ -503,14 +532,20 @@ async function fetchChartData() {
 async function initChart() {
     const canvas = document.getElementById('uptimeDowntimeChart');
     const loadingEl = document.getElementById('chartLoading');
-    if (!canvas) return;
+    if (!canvas) {
+        console.error('Canvas element not found');
+        return;
+    }
 
     if (loadingEl) loadingEl.classList.remove('d-none');
+    canvas.style.opacity = '0.5';
 
     try {
         const data = await fetchChartData();
         if (!data || !data.success || !data.datasets?.length) {
+            console.warn('No chart data available');
             if (loadingEl) loadingEl.classList.add('d-none');
+            canvas.style.opacity = '1';
             return;
         }
 
@@ -521,6 +556,10 @@ async function initChart() {
 
         // Parse dates
         const labels = data.labels.map(label => new Date(label));
+        
+        console.log('Labels count:', labels.length);
+        console.log('First label:', labels[0]);
+        console.log('Last label:', labels[labels.length - 1]);
 
         const datasets = data.datasets.map((ds, i) => ({
             label: ds.label,
@@ -554,7 +593,8 @@ async function initChart() {
             }
         }));
 
-        uptimeChart = new Chart(canvas.getContext('2d'), {
+        const ctx = canvas.getContext('2d');
+        uptimeChart = new Chart(ctx, {
             type: 'scatter',
             data: { datasets },
             options: {
@@ -567,6 +607,7 @@ async function initChart() {
                         intersect: false,
                         callbacks: {
                             title: function(tooltipItems) {
+                                if (!tooltipItems.length) return '';
                                 const date = tooltipItems[0].raw.x;
                                 return formatTooltipLabel(moment(date), currentRange);
                             },
@@ -589,13 +630,20 @@ async function initChart() {
                         type: 'time',
                         time: {
                             unit: getTimeUnit(currentRange),
-                            displayFormats: getTimeFormats(currentRange)
+                            displayFormats: getTimeFormats(currentRange),
+                            tooltipFormat: 'YYYY-MM-DD HH:mm:ss'
                         },
                         title: { display: true, text: getXAxisLabel(currentRange), font: { size: 11, weight: 'bold' } },
-                        ticks: { maxRotation: 45, autoSkip: true, maxTicksLimit: 10 }
+                        ticks: { 
+                            maxRotation: 45, 
+                            autoSkip: true, 
+                            maxTicksLimit: 10,
+                            source: 'data'
+                        }
                     },
                     y: {
-                        min: -0.2, max: 1.2,
+                        min: -0.2, 
+                        max: 1.2,
                         title: { display: true, text: 'Status', font: { size: 11, weight: 'bold' } },
                         ticks: {
                             callback: function(value) {
@@ -621,11 +669,14 @@ async function initChart() {
             }
         });
 
+        console.log('Chart updated successfully for range:', currentRange);
+        
         if (data.summary) updateSummaryCards(data.summary);
     } catch (err) {
-        console.error('initChart:', err);
+        console.error('initChart error:', err);
     } finally {
         if (loadingEl) loadingEl.classList.add('d-none');
+        canvas.style.opacity = '1';
     }
 }
 
@@ -638,12 +689,22 @@ function updateSummaryCards(summary) {
 }
 
 function changeChartRange(range) {
+    console.log('Changing chart range to:', range);
     currentRange = range;
+    
+    // Update button styles
     document.querySelectorAll('.period-btn').forEach(btn => {
-        const active = btn.dataset.range === range;
-        btn.classList.toggle('btn-success', active);
-        btn.classList.toggle('btn-outline-success', !active);
+        const btnRange = btn.getAttribute('data-range');
+        if (btnRange === range) {
+            btn.classList.remove('btn-outline-success');
+            btn.classList.add('btn-success');
+        } else {
+            btn.classList.remove('btn-success');
+            btn.classList.add('btn-outline-success');
+        }
     });
+    
+    // Reload chart with new range
     initChart();
 }
 
@@ -890,6 +951,7 @@ function checkFlashedAlerts() {
 // ============================================================
 
 document.addEventListener('DOMContentLoaded', function () {
+    console.log('DOM loaded, initializing chart...');
     initChart();
     startAutoChecking();
 
@@ -897,14 +959,26 @@ document.addEventListener('DOMContentLoaded', function () {
         document.hidden ? stopAutoChecking() : startAutoChecking();
     });
 
+    // Range selector buttons
     document.querySelectorAll('.period-btn').forEach(btn => {
-        btn.addEventListener('click', e => { e.preventDefault(); changeChartRange(btn.dataset.range); });
+        btn.addEventListener('click', function(e) { 
+            e.preventDefault(); 
+            const range = this.getAttribute('data-range');
+            console.log('Period button clicked:', range);
+            changeChartRange(range); 
+        });
     });
 
-    document.getElementById('updateChartBtn')?.addEventListener('click', initChart);
+    document.getElementById('updateChartBtn')?.addEventListener('click', function() {
+        console.log('Update chart button clicked');
+        initChart();
+    });
 
     document.querySelectorAll('.monitor-select').forEach(cb => {
-        cb.addEventListener('change', initChart);
+        cb.addEventListener('change', function() {
+            console.log('Monitor selection changed');
+            initChart();
+        });
     });
 
     window.addEventListener('beforeunload', stopAutoChecking);
@@ -918,4 +992,3 @@ document.addEventListener('DOMContentLoaded', function () {
     checkFlashedAlerts();
 });
 </script>
-@endpush

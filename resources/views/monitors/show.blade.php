@@ -250,11 +250,11 @@
                 
                                 </div>
                                 <div class="btn-group btn-group-sm" role="group">
-                                    <button type="button" class="btn btn-outline-secondary period-btn" data-range="6hours">6H</button>
-                                    <button type="button" class="btn btn-outline-secondary period-btn" data-range="12hours">12H</button>
-                                    <button type="button" class="btn btn-outline-secondary period-btn" data-range="24hours">24H</button>
-                                    <button type="button" class="btn btn-outline-secondary period-btn" data-range="7">7D</button>
-                                    <button type="button" class="btn btn-primary period-btn active" data-range="30">30D</button>
+                                    <button type="button" class="btn btn-outline-success period-btn" data-range="6hours">6H</button>
+                                    <button type="button" class="btn btn-outline-success period-btn" data-range="12hours">12H</button>
+                                    <button type="button" class="btn btn-outline-success period-btn" data-range="24hours">24H</button>
+                                    <button type="button" class="btn btn-outline-success period-btn" data-range="7">7D</button>
+                                    <button type="button" class="btn btn-outline-success period-btn" data-range="30">30D</button>
                                 </div>
                             </div>
                         </div>
@@ -296,8 +296,8 @@
                                             </button>
                                         </form>
                                     @endif
-                                    <a href="{{ route('monitors.edit', $monitor) }}" class="btn btn-outline-primary rounded-pill px-4">
-                                        <i class="fas fa-edit me-2"></i> Edit Monitor
+                                    <a  href="{{ route('monitors.edit', $monitor) }}"  role="button" class="btn btn-outline-primary rounded-pill px-4">
+                                        <i class="fas fa-edit"></i> Edit Monitor
                                     </a>
                                     <form action="{{ route('monitors.force-check', $monitor) }}" method="POST" class="d-inline">
                                         @csrf
@@ -842,23 +842,26 @@
         }
     }
 
-    // Change chart range
-    function changeChartRange(range) {
-        currentRange = range;
-        
-        document.querySelectorAll('.period-btn').forEach(btn => {
-            const btnRange = btn.dataset.range;
-            if (btnRange === range) {
-                btn.classList.remove('btn-outline-secondary');
-                btn.classList.add('btn-primary');
-            } else {
-                btn.classList.remove('btn-primary');
-                btn.classList.add('btn-outline-secondary');
-            }
-        });
-        
-        loadChartData(range);
-    }
+        // Change chart range - Updated to use btn-success for active state
+        function changeChartRange(range) {
+            currentRange = range;
+            
+            document.querySelectorAll('.period-btn').forEach(btn => {
+                const btnRange = btn.dataset.range;
+                if (btnRange === range) {
+                    // Active button - remove outline and add solid success
+                    btn.classList.remove('btn-outline-success');
+                    btn.classList.remove('btn-outline-secondary');
+                    btn.classList.add('btn-success');
+                } else {
+                    // Inactive button - remove solid and add outline
+                    btn.classList.remove('btn-success');
+                    btn.classList.add('btn-outline-success');
+                }
+            });
+            
+            loadChartData(range);
+        }
 
     // Auto-refresh monitor data
     async function refreshMonitorData() {

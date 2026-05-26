@@ -783,21 +783,38 @@ class MonitorController extends Controller
 private function getMonitorUptime(Monitor $monitor, int $days): float
 {
     $startDate = Carbon::now()->subDays($days);
-    
-    $heartbeats = $monitor->heartbeats()
+
+     // Use database aggregation instead of loading all records
+    $totalChecks = $monitor->heartbeats()
         ->where('checked_at', '>=', $startDate)
-        ->get();
-
-    if ($heartbeats->isEmpty()) {
-        return 100.0; // If no data, assume 100% uptime
+        ->count();
+    
+    if ($totalChecks === 0) {
+        return 100.0;
     }
+    
 
-    $totalChecks = $heartbeats->count();
-    $upChecks = $heartbeats->where('status', 1)->count();
+     $upChecks = $monitor->heartbeats()
+        ->where('checked_at', '>=', $startDate)
+        ->where('status', 1)
+        ->count();
     
-    $uptime = ($upChecks / $totalChecks) * 100;
+    return round(($upChecks / $totalChecks) * 100, 2);
+
+    // $heartbeats = $monitor->heartbeats()
+    //     ->where('checked_at', '>=', $startDate)
+    //     ->get();
+
+    // if ($heartbeats->isEmpty()) {
+    //     return 100.0; // If no data, assume 100% uptime
+    // }
+
+    // $totalChecks = $heartbeats->count();
+    // $upChecks = $heartbeats->where('status', 1)->count();
     
-    return round($uptime, 2);
+    // $uptime = ($upChecks / $totalChecks) * 100;
+    
+    // return round($uptime, 2);
 }
 
     /**
@@ -896,4 +913,100 @@ private function getMonitorUptime(Monitor $monitor, int $days): float
 
         return $validated;
     }
+
+    /**
+ * Automatically clean old heartbeat records
+ * Call this from a scheduled job or manually
+ */
+public function pruneOldHeartbeats(int $daysToKeep = 30): int
+{
+    $cutoffDate = Carbon::now()->subDays($daysToKeep);
+    
+    $deleted = Heartbeat::where('checked_at', '<', $cutoffDate)->delete();
+    
+    \Log::info("Pruned {$deleted} old heartbeat records older than {$daysToKeep} days");
+    
+    return $deleted;
+}
+
+/**
+ * Keep only last N heartbeats per monitor (more aggressive pruning)
+ */
+public function keepLastHeartbeatsPerMonitor(int $keepCount = 1000): int
+{
+    $deleted = 0;
+    $monitors = Monitor::all();
+    
+    foreach ($monitors as $monitor) {
+        // Get IDs to keep
+        $keepIds = $monitor->heartbeats()
+            ->latest('checked_at')
+            ->limit($keepCount)
+            ->pluck('id');
+        
+        // Delete everything else
+        $deleted += $monitor->heartbeats()
+            ->whereNotIn('id', $keepIds)
+            ->delete();
+    }
+    
+    \Log::info("Kept {$keepCount} heartbeats per monitor, deleted {$deleted} records");
+    
+    return $deleted;
+}
+
+/**
+ * Aggregate old heartbeats into daily summaries (more efficient storage)
+ */
+    public function aggregateOldHeartbeats(int $daysToAggregate = 90): void
+    {
+        $cutoffDate = Carbon::now()->subDays($daysToAggregate);
+        
+        // Get all monitors with old heartbeats
+        $monitors = Monitor::whereHas('heartbeats', function($q) use ($cutoffDate) {
+            $q->where('checked_at', '<', $cutoffDate);
+        })->get();
+        
+        foreach ($monitors as $monitor) {
+            // Get heartbeats older than cutoff
+            $oldHeartbeats = $monitor->heartbeats()
+                ->where('checked_at', '<', $cutoffDate)
+                ->orderBy('checked_at', 'asc')
+                ->get();
+            
+            // Group by day
+            $dailyGroups = $oldHeartbeats->groupBy(function($hb) {
+                return $hb->checked_at->format('Y-m-d');
+            });
+            
+            // Create daily aggregates
+            foreach ($dailyGroups as $date => $heartbeats) {
+                $totalChecks = $heartbeats->count();
+                $upChecks = $heartbeats->where('status', 1)->count();
+                $avgPing = $heartbeats->whereNotNull('ping')->avg('ping');
+                
+                // Store in a daily_summaries table (you'd need to create this)
+                // For now, just log the aggregation
+                \Log::info("Monitor {$monitor->id} on {$date}: {$upChecks}/{$totalChecks} up, avg ping: {$avgPing}ms");
+            }
+            
+            // Delete old heartbeats after aggregation
+            $deleted = $monitor->heartbeats()
+                ->where('checked_at', '<', $cutoffDate)
+                ->delete();
+                
+            \Log::info("Aggregated and deleted {$deleted} old heartbeats for monitor {$monitor->name}");
+        }
+    }
+
+    public function pruneHeartbeats(Request $request)
+{
+    $daysToKeep = $request->input('days_to_keep', 30);
+    
+    $cutoffDate = Carbon::now()->subDays($daysToKeep);
+    $deleted = Heartbeat::where('checked_at', '<', $cutoffDate)->delete();
+    
+    return redirect()->back()->with('success', "Deleted {$deleted} old heartbeat records.");
+}
+
 }

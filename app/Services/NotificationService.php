@@ -8,24 +8,49 @@ use App\Models\NotificationLog;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-
+use Illuminate\Support\Facades\Schema;
 class NotificationService
 {
-    protected $channels;
+    protected $channels = [];
+    protected $tableExists = false;
 
-    public function __construct()
-    {
-        $this->channels = NotificationChannel::where('is_active', true)->get();
-    }
-
-    public function sendDownAlert(Monitor $monitor, $message)
-    {
-        if (!$monitor->notify_on_down) {
-            return;
+   public function __construct()
+{
+    // Check if table exists before querying
+    try {
+        $this->tableExists = Schema::hasTable('notification_channels');
+        
+        if ($this->tableExists) {
+            try {
+                $this->channels = NotificationChannel::where('is_active', true)
+                    ->orderBy('priority')
+                    ->get();
+            } catch (\Exception $e) {
+                Log::warning('Could not load notification channels: ' . $e->getMessage());
+                $this->tableExists = false;
+                $this->channels = [];
+            }
         }
-
-        $this->sendNotification($monitor, 'down', $message);
+    } catch (\Exception $e) {
+        // Table doesn't exist or database connection issue
+        Log::warning('Notification channels table not available: ' . $e->getMessage());
+        $this->tableExists = false;
+        $this->channels = [];
     }
+}
+
+    public function sendDownAlert($monitor, $message)
+        {
+            if (!$this->tableExists) {
+                // Log the alert instead of trying to send
+                Log::warning('DOWN ALERT (table not ready): ' . $monitor->name . ' - ' . $message);
+                return;
+            }
+            
+            foreach ($this->channels as $channel) {
+                $this->sendToChannel($channel, 'Monitor Down', $message, ['monitor' => $monitor]);
+            }
+        }
 
     public function sendRecoveryAlert(Monitor $monitor, $message)
     {
